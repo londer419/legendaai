@@ -47,6 +47,12 @@ jobs:
       - name: Integrar aplicação ao Android
         run: npx cap sync android
 
+      - name: Adicionar salvamento nativo de vídeos
+        run: |
+          mkdir -p android/app/src/main/java/com/legendaai/app
+          cp android-native/MainActivity.java android/app/src/main/java/com/legendaai/app/MainActivity.java
+          cp android-native/VideoSaverPlugin.java android/app/src/main/java/com/legendaai/app/VideoSaverPlugin.java
+
       - name: Compilar APK de instalação
         working-directory: android
         run: ./gradlew assembleDebug
