@@ -213,7 +213,7 @@ export default function App() {
         const startTime = Math.max(0, Number(segment.start) || 0);
         const endTime = Math.min(duration, Math.max(startTime + 0.05, Number(segment.end) || startTime + 2));
         if (startTime >= duration || endTime <= startTime) return '';
-        const text = escapeAss(wrapText(segment.text));
+        const text = wrapText(segment.text).split('\\N').map(escapeAss).join('\\N');
         if (!text) return '';
         return 'Dialogue: 0,' + assTime(startTime) + ',' + assTime(endTime) + ',Default,,0,0,0,,{\\fad(180,180)\\move(540,1770,540,1740,0,180)}' + text;
       }).filter(Boolean).join('\n');
