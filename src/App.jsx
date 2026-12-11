@@ -31,6 +31,7 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const videoRef = useRef(null);
   const ffmpegRef = useRef(null);
+  const ffmpegOperationRef = useRef('transcribe');
   const transcriberRef = useRef(null);
   const fileRef = useRef(null);
 
@@ -58,7 +59,14 @@ export default function App() {
   const loadFFmpeg = async () => {
     if (ffmpegRef.current?.loaded) return ffmpegRef.current;
     const ffmpeg = new FFmpeg();
-    ffmpeg.on('progress', ({ progress: p }) => setProgress(Math.min(95, Math.round(p * 95))));
+    ffmpeg.on('progress', ({ progress: p }) => {
+      const ratio = Math.max(0, Math.min(1, Number(p) || 0));
+      if (ffmpegOperationRef.current === 'export') {
+        setProgress(5 + Math.round(ratio * 90));
+      } else {
+        setProgress(Math.round(ratio * 25));
+      }
+    });
     const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
     await ffmpeg.load({
       coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
@@ -90,6 +98,7 @@ export default function App() {
 
   const transcribe = async () => {
     if (!file || status === 'working') return;
+    ffmpegOperationRef.current = 'transcribe';
     setError('');
     setStatus('working');
     setProgress(0);
@@ -152,6 +161,7 @@ export default function App() {
     if (!file || !segments.length || exporting) return;
     const sourceVideo = videoRef.current;
     if (!sourceVideo) { setError('Carregue um vídeo para exportar em MP4.'); return; }
+    ffmpegOperationRef.current = 'export';
     setExporting(true);
     setError('');
     setProgress(0);
@@ -193,35 +203,41 @@ export default function App() {
         .replace(/\{/g, '\\{')
         .replace(/\}/g, '\\}')
         .replace(/\r?\n/g, '\\N');
-      const wrapText = (value, maxChars = 32) => {
+      const assFontSize = Math.max(36, Math.min(72, (Number(fontSize) || 24) * 2));
+      const measureCanvas = document.createElement('canvas');
+      const measureCtx = measureCanvas.getContext('2d');
+      if (!measureCtx) throw new Error('Não foi possível preparar as legendas.');
+      measureCtx.font = '700 ' + assFontSize + 'px Arial, sans-serif';
+      const wrapText = (value, maxWidth = 960) => {
         const words = String(value || '').trim().split(/\s+/).filter(Boolean);
         const lines = [];
         let line = '';
         for (const word of words) {
           const candidate = line ? line + ' ' + word : word;
-          if (line && candidate.length > maxChars) {
+          if (line && measureCtx.measureText(candidate).width > maxWidth) {
             lines.push(line);
             line = word;
           } else line = candidate;
         }
         if (line) lines.push(line);
-        return lines.join('\\N');
+        return lines.slice(0, 2).join('\\N');
       };
-      const px = Math.max(12, Math.min(30, Number(fontSize) || 24));
-      const assFontSize = Math.round(px * 2);
       const dialogue = segments.map((segment) => {
         const startTime = Math.max(0, Number(segment.start) || 0);
         const endTime = Math.min(duration, Math.max(startTime + 0.05, Number(segment.end) || startTime + 2));
         if (startTime >= duration || endTime <= startTime) return '';
         const text = wrapText(segment.text).split('\\N').map(escapeAss).join('\\N');
         if (!text) return '';
-        return 'Dialogue: 0,' + assTime(startTime) + ',' + assTime(endTime) + ',Default,,0,0,0,,{\\fad(180,180)\\move(540,1770,540,1740,0,180)}' + text;
+        const segmentDuration = Math.max(0.05, endTime - startTime);
+        const fadeMs = Math.min(180, Math.floor(segmentDuration * 500));
+        const animation = '{\\fad(' + fadeMs + ',' + fadeMs + ')\\move(540,1752,540,1770,0,' + fadeMs + ')}';
+        return 'Dialogue: 0,' + assTime(startTime) + ',' + assTime(endTime) + ',Default,,0,0,0,,' + animation + text;
       }).filter(Boolean).join('\n');
       const ass = '[Script Info]\n' +
         'Title: LegendaAI\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\nPlayResX: 1080\nPlayResY: 1920\n\n' +
         '[V4+ Styles]\n' +
         'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n' +
-        'Style: Default,Arial,' + assFontSize + ',' + assColor(subtitleColor) + ',&H000000FF,&HCC000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,60,60,150,1\n\n' +
+        'Style: Default,Arial,' + assFontSize + ',' + assColor(subtitleColor) + ',&H000000FF,&H0F000000,&H00000000,-1,0,0,0,100,100,0,0,1,6,0,2,60,60,150,1\n\n' +
         '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n' + dialogue + '\n';
       await ffmpeg.writeFile(subtitleName, new TextEncoder().encode(ass));
       createdFiles.push(subtitleName);
@@ -254,6 +270,7 @@ export default function App() {
       setError('Não foi possível exportar o MP4. ' + detail);
     } finally {
       if (ffmpeg) for (const name of [...createdFiles, 'legendaai-vertical.mp4']) await ffmpeg.deleteFile(name).catch(() => {});
+      ffmpegOperationRef.current = 'transcribe';
       setExporting(false);
     }
   };
