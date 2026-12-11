@@ -219,10 +219,10 @@ export default function App() {
           if (wordEnd <= wordStart) return '';
           const wordDuration = wordEnd - wordStart;
           const wordDurationMs = Math.max(1, Math.round(wordDuration * 1000));
-          const fadeInMs = Math.min(160, Math.max(25, Math.floor(wordDurationMs * 0.24)));
-          const fadeOutMs = Math.min(140, Math.max(25, Math.floor(wordDurationMs * 0.22)));
+          const fadeInMs = Math.min(220, Math.max(90, Math.floor(wordDurationMs * 0.32)));
+          const fadeOutMs = Math.min(200, Math.max(90, Math.floor(wordDurationMs * 0.30)));
           const fadeOutStart = Math.max(fadeInMs, wordDurationMs - fadeOutMs);
-          const animation = '{\\fad(' + fadeInMs + ',' + fadeOutMs + ')\\fscx85\\fscy85\\t(0,' + fadeInMs + ',\\fscx100\\fscy100)\\t(' + fadeOutStart + ',' + wordDurationMs + ',\\fscx92\\fscy92)\\move(540,1780,540,1752,0,' + fadeInMs + ')}';
+          const animation = '{\\fad(' + fadeInMs + ',' + fadeOutMs + ')\\fscx65\\fscy65\\blur2\\t(0,' + fadeInMs + ',\\fscx112\\fscy112\\blur0)\\t(' + fadeInMs + ',' + (fadeInMs + 90) + ',\\fscx100\\fscy100)\\t(' + fadeOutStart + ',' + wordDurationMs + ',\\fscx82\\fscy82\\blur2)\\move(540,1800,540,1752,0,' + fadeInMs + ')}';
           return 'Dialogue: 0,' + assTime(wordStart) + ',' + assTime(wordEnd) + ',Default,,0,0,0,,' + animation + escapeAss(word);
         }).filter(Boolean);
       }).flat().join('\n');
@@ -297,6 +297,8 @@ export default function App() {
     : activeWordStart;
   const activeWordDuration = Math.max(0.05, activeWordEnd - activeWordStart);
   const activeWordElapsed = Math.max(0, currentTime - activeWordStart);
+  const activeWordProgress = Math.min(1, activeWordElapsed / activeWordDuration);
+  const isCaptionExiting = activeWordProgress >= 0.78;
   const activeCaptionKey = activeCaptionIndex + '-' + activeWordIndex;
 
   return (
@@ -336,7 +338,7 @@ export default function App() {
 
           <div className="panel preview-panel">
             <div className="panel-heading"><div><span className="step">02</span><h2>Pré-visualização</h2></div>{file && <span className="subtle">PRÉVIA</span>}</div>
-            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />{activeCaptionWord && <div key={activeCaptionKey} className="video-caption animated-caption" style={{ fontSize: `${fontSize}px`, color: subtitleColor, animationDuration: `${activeWordDuration}s`, animationDelay: `-${activeWordElapsed}s` }}>{activeCaptionWord}</div>}</div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
+            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />{activeCaptionWord && <div key={activeCaptionKey} className={`video-caption animated-caption ${isCaptionExiting ? 'caption-exiting' : ''}`} style={{ fontSize: `${fontSize}px`, color: subtitleColor }}>{activeCaptionWord}</div>}</div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
             <div className="preview-options"><label>Cor do texto <input type="color" value={subtitleColor} onChange={(e) => setSubtitleColor(e.target.value)} /></label><span className="preview-hint">A prévia mostra a legenda sincronizada.</span></div>
           </div>
         </section>

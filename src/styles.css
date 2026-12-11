@@ -19,6 +19,7 @@
 .font-size-control span{justify-content:space-between}
 .font-size-control strong{color:#c7adff;font-variant-numeric:tabular-nums}
 .font-size-control input[type="range"]{width:100%;accent-color:#a987ff;cursor:pointer;padding:4px 0}
-.animated-caption{animation:caption-word-cycle var(--caption-duration,1s) cubic-bezier(.2,.8,.2,1) both}
-@keyframes caption-word-cycle{0%{opacity:0;transform:translateY(14px) scale(.92)}12%{opacity:1;transform:translateY(0) scale(1)}82%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-9px) scale(1.04)}}
-@media(prefers-reduced-motion:reduce){.animated-caption{animation:none}}
+.animated-caption{animation:caption-enter .38s cubic-bezier(.16,1,.3,1) both;will-change:opacity,transform,filter}
+.animated-caption.caption-exiting{animation:caption-exit .2s cubic-bezier(.4,0,1,1) both}
+@keyframes caption-enter{0%{opacity:0;transform:translateY(28px) scale(.62) rotate(-4deg);filter:blur(5px)}65%{opacity:1;transform:translateY(-3px) scale(1.12) rotate(1deg);filter:blur(0)}82%{transform:translateY(0) scale(.98) rotate(0)}100%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+@keyframes caption-exit{0%{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}100%{opacity:0;transform:translateY(-22px) scale(.78);filter:blur(3px)}}
