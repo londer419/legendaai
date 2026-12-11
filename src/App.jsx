@@ -218,8 +218,11 @@ export default function App() {
             : startTime + (segmentDuration * (index + 1) / words.length);
           if (wordEnd <= wordStart) return '';
           const wordDuration = wordEnd - wordStart;
-          const fadeMs = Math.min(140, Math.max(40, Math.floor(wordDuration * 350)));
-          const animation = '{\\fad(' + fadeMs + ',' + Math.min(80, fadeMs) + ')\\fscx85\\fscy85\\t(0,110,\\fscx100\\fscy100)\\move(540,1752,540,1770,0,' + fadeMs + ')}';
+          const wordDurationMs = Math.max(1, Math.round(wordDuration * 1000));
+          const fadeInMs = Math.min(160, Math.max(25, Math.floor(wordDurationMs * 0.24)));
+          const fadeOutMs = Math.min(140, Math.max(25, Math.floor(wordDurationMs * 0.22)));
+          const fadeOutStart = Math.max(fadeInMs, wordDurationMs - fadeOutMs);
+          const animation = '{\\fad(' + fadeInMs + ',' + fadeOutMs + ')\\fscx85\\fscy85\\t(0,' + fadeInMs + ',\\fscx100\\fscy100)\\t(' + fadeOutStart + ',' + wordDurationMs + ',\\fscx92\\fscy92)\\move(540,1780,540,1752,0,' + fadeInMs + ')}';
           return 'Dialogue: 0,' + assTime(wordStart) + ',' + assTime(wordEnd) + ',Default,,0,0,0,,' + animation + escapeAss(word);
         }).filter(Boolean);
       }).flat().join('\n');
@@ -284,6 +287,16 @@ export default function App() {
     ? Math.min(activeCaptionWords.length - 1, Math.floor(((currentTime - activeCaptionSegment.start) / activeCaptionDuration) * activeCaptionWords.length))
     : -1;
   const activeCaptionWord = activeWordIndex >= 0 ? activeCaptionWords[activeWordIndex] : '';
+  const activeWordStart = activeCaptionSegment && activeWordIndex >= 0
+    ? activeCaptionSegment.start + (activeCaptionDuration * activeWordIndex / activeCaptionWords.length)
+    : 0;
+  const activeWordEnd = activeCaptionSegment && activeWordIndex >= 0
+    ? (activeWordIndex === activeCaptionWords.length - 1
+      ? activeCaptionSegment.end
+      : activeCaptionSegment.start + (activeCaptionDuration * (activeWordIndex + 1) / activeCaptionWords.length))
+    : activeWordStart;
+  const activeWordDuration = Math.max(0.05, activeWordEnd - activeWordStart);
+  const activeWordElapsed = Math.max(0, currentTime - activeWordStart);
   const activeCaptionKey = activeCaptionIndex + '-' + activeWordIndex;
 
   return (
@@ -323,7 +336,7 @@ export default function App() {
 
           <div className="panel preview-panel">
             <div className="panel-heading"><div><span className="step">02</span><h2>Pré-visualização</h2></div>{file && <span className="subtle">PRÉVIA</span>}</div>
-            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />{activeCaptionWord && <div key={activeCaptionKey} className="video-caption animated-caption" style={{ fontSize: `${fontSize}px`, color: subtitleColor }}>{activeCaptionWord}</div>}</div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
+            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />{activeCaptionWord && <div key={activeCaptionKey} className="video-caption animated-caption" style={{ fontSize: `${fontSize}px`, color: subtitleColor, animationDuration: `${activeWordDuration}s`, animationDelay: `-${activeWordElapsed}s` }}>{activeCaptionWord}</div>}</div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
             <div className="preview-options"><label>Cor do texto <input type="color" value={subtitleColor} onChange={(e) => setSubtitleColor(e.target.value)} /></label><span className="preview-hint">A prévia mostra a legenda sincronizada.</span></div>
           </div>
         </section>
