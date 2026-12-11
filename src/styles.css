@@ -19,6 +19,6 @@
 .font-size-control span{justify-content:space-between}
 .font-size-control strong{color:#c7adff;font-variant-numeric:tabular-nums}
 .font-size-control input[type="range"]{width:100%;accent-color:#a987ff;cursor:pointer;padding:4px 0}
-.animated-caption{animation:caption-enter .24s cubic-bezier(.2,.8,.2,1) both}
-@keyframes caption-enter{from{opacity:0;transform:translateY(14px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+.animated-caption{animation:caption-word-cycle var(--caption-duration,1s) cubic-bezier(.2,.8,.2,1) both}
+@keyframes caption-word-cycle{0%{opacity:0;transform:translateY(14px) scale(.92)}12%{opacity:1;transform:translateY(0) scale(1)}82%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-9px) scale(1.04)}}
 @media(prefers-reduced-motion:reduce){.animated-caption{animation:none}}
