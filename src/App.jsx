@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const VideoSaver = registerPlugin('VideoSaver');
 import { pipeline, env } from '@huggingface/transformers';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { toBlobURL } from '@ffmpeg/util';
@@ -249,14 +252,41 @@ export default function App() {
       setProgress(98);
       setMessage('Finalizando o arquivo MP4…');
       const output = await ffmpeg.readFile(outputName);
-      const url = URL.createObjectURL(new Blob([output], { type: 'video/mp4' }));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'legendaai-vertical.mp4';
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setProgress(100);
-      setMessage('MP4 vertical exportado com as legendas gravadas no vídeo!');
+      if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+        const outputBytes = output instanceof Uint8Array ? output : new TextEncoder().encode(output);
+        const chunkSize = 256 * 1024;
+        let saveStarted = false;
+        try {
+          setMessage('Salvando vídeo em Filmes/LegendaAI…');
+          await VideoSaver.startSave();
+          saveStarted = true;
+          for (let offset = 0; offset < outputBytes.length; offset += chunkSize) {
+            const chunk = outputBytes.subarray(offset, Math.min(offset + chunkSize, outputBytes.length));
+            let binary = '';
+            for (let i = 0; i < chunk.length; i += 0x8000) {
+              binary += String.fromCharCode(...chunk.subarray(i, Math.min(i + 0x8000, chunk.length)));
+            }
+            await VideoSaver.appendChunk({ data: btoa(binary) });
+            setProgress(98 + Math.floor((Math.min(offset + chunk.length, outputBytes.length) / outputBytes.length) * 2));
+          }
+          await VideoSaver.finishSave();
+          saveStarted = false;
+          setProgress(100);
+          setMessage('Vídeo salvo em Filmes/LegendaAI. Abra a Galeria ou o gerenciador de arquivos.');
+        } catch (saveError) {
+          if (saveStarted) await VideoSaver.cancelSave().catch(() => {});
+          throw saveError;
+        }
+      } else {
+        const url = URL.createObjectURL(new Blob([output], { type: 'video/mp4' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'legendaai-vertical.mp4';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setProgress(100);
+        setMessage('MP4 vertical exportado com as legendas gravadas no vídeo!');
+      }
     } catch (err) {
       console.error(err);
       const detail = err instanceof Error ? err.message : String(err);
