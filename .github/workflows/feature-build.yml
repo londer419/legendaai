@@ -1,7 +1,7 @@
-name: Validar atualização vertical
+name: Validar atualizações do LegendaAI
 on:
   push:
-    branches: ["feature/vertical-mp4-export"]
+    branches: ["feature/vertical-mp4-export", "feature/animated-burned-in-subtitles"]
   pull_request:
     branches: ["main"]
 permissions:
