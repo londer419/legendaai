@@ -59,7 +59,7 @@ export default function App() {
     if (ffmpegRef.current?.loaded) return ffmpegRef.current;
     const ffmpeg = new FFmpeg();
     ffmpeg.on('progress', ({ progress: p }) => setProgress(Math.min(25, Math.round(p * 25))));
-    const base = 'https://unpkg.com/@ffmpeg/core@0.12.10/dist/umd';
+    const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
     await ffmpeg.load({
       coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
       wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm')
