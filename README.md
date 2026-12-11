@@ -1,31 +1,35 @@
-# LegendaAI
+# LegendaAI — versão gratuita
 
-Aplicação web para gerar legendas automáticas sincronizadas a partir de vídeos.
+Aplicação web para gerar legendas de vídeos usando reconhecimento de voz local no navegador.
 
-## Recursos
-- Upload de vídeos MP4, MOV, WEBM e MKV.
-- Extração de áudio no servidor e transcrição com timestamps usando OpenAI Whisper.
-- Prévia do vídeo com legenda sincronizada.
-- Ajustes visuais de tamanho, cor, posição e negrito.
-- Exportação das legendas em arquivo SRT.
+## O que oferece
+- Upload de vídeos e arquivos de áudio (limite inicial de 500 MB).
+- Extração de áudio no próprio navegador com FFmpeg.wasm.
+- Transcrição com Whisper Tiny via Transformers.js e WebAssembly.
+- Seleção do idioma, pré-visualização sincronizada e edição dos trechos.
+- Exportação de legendas SRT e WebVTT.
 - Interface responsiva para celular e computador.
 
-## Requisitos
-- Node.js 20 ou superior.
-- Chave de API da OpenAI com acesso à transcrição.
+## Custos e privacidade
+Não usa a API da OpenAI, não exige chave de API e não cobra por minuto. O processamento do vídeo e da transcrição acontece no dispositivo do usuário. Na primeira utilização, o navegador baixa o modelo Whisper Tiny e os arquivos do FFmpeg de repositórios públicos; isso consome internet e espaço em cache. O desempenho depende da memória, CPU e navegador do dispositivo. O projeto não promete processamento rápido em celulares básicos.
 
 ## Executar localmente
-1. Instale as dependências: `npm install`.
-2. Copie `.env.example` para `.env` e preencha `OPENAI_API_KEY`.
-3. Execute `npm run dev`.
-4. Abra `http://localhost:5173`.
+```bash
+npm install
+npm run dev
+```
 
-O Vite encaminha as chamadas `/api` ao servidor Express durante o desenvolvimento.
+Para gerar a versão de produção:
+```bash
+npm run build
+npm run preview
+```
 
-## Produção
-Execute `npm run build` e inicie o servidor com `npm start`. Sirva a pasta `dist` pelo mesmo domínio/API ou configure um proxy reverso para o Express.
+## Publicação
+É um site estático e pode ser publicado em hospedagem estática gratuita compatível com Vite, como GitHub Pages (com configuração de build e diretório `dist`) ou Cloudflare Pages. Não precisa de backend próprio.
 
-## Observações
-- O vídeo é enviado ao servidor para extrair o áudio; configure limites de upload e armazenamento temporário adequados ao seu ambiente.
-- A chave da API fica exclusivamente no servidor, nunca no navegador.
-- Nesta versão, o download é SRT. A prévia mostra a legenda sobre o vídeo, mas ainda não gera um novo MP4 com as legendas permanentemente gravadas (burn-in).
+## Limitações atuais
+- Exporta arquivos SRT e VTT; ainda não grava permanentemente as legendas dentro de um novo MP4.
+- O modelo Whisper Tiny é compacto, mas pode errar palavras, pontuação e identificação de idioma. Revise as legendas.
+- O navegador precisa de memória suficiente para carregar o vídeo, o FFmpeg e o modelo de IA.
+- A disponibilidade dos arquivos do modelo e do FFmpeg depende dos respectivos CDNs/repositórios externos.
