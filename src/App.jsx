@@ -229,6 +229,7 @@ export default function App() {
           return 'Dialogue: 0,' + assTime(wordStart) + ',' + assTime(wordEnd) + ',Default,,0,0,0,,' + animation + escapeAss(word);
         }).filter(Boolean);
       }).flat().join('\n');
+      if (!dialogue.trim()) throw new Error('Não há texto de legenda válido para incorporar ao vídeo.');
       const ass = '[Script Info]\n' +
         'Title: LegendaAI\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\nPlayResX: 1080\nPlayResY: 1920\n\n' +
         '[V4+ Styles]\n' +
@@ -240,7 +241,7 @@ export default function App() {
 
       setProgress(5);
       setMessage('Renderizando MP4 com legendas incorporadas…');
-      const videoFilter = 'scale=1080:1920:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=1080:1920,setsar=1,subtitles=captions.ass';
+      const videoFilter = 'scale=1080:1920:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=1080:1920,setsar=1,ass=filename=/captions.ass:original_size=1080x1920';
       const args = [
         '-i', inputName, '-vf', videoFilter, '-map', '0:v:0', '-map', '0:a?',
         '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'fastdecode', '-crf', '23', '-pix_fmt', 'yuv420p',
