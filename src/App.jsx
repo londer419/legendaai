@@ -93,22 +93,29 @@ export default function App() {
     setError('');
     setStatus('working');
     setProgress(0);
+    let stage = 'preparação do vídeo';
     try {
       setMessage('Preparando o vídeo no seu aparelho…');
+      stage = 'carregamento do conversor de áudio';
       const ffmpeg = await loadFFmpeg();
       const inputName = `input-${Date.now()}`;
       const outputName = 'audio-16k.wav';
       await ffmpeg.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
       setMessage('Extraindo o áudio do vídeo…');
-      await ffmpeg.exec(['-i', inputName, '-vn', '-ac', '1', '-ar', '16000', '-f', 'wav', outputName]);
+      stage = 'extração do áudio';
+      const exitCode = await ffmpeg.exec(['-i', inputName, '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', outputName]);
+      if (exitCode !== 0) throw new Error('O FFmpeg não conseguiu extrair o áudio. Confirme se o MP4 tem faixa de áudio.');
       const audioBytes = await ffmpeg.readFile(outputName);
+      stage = 'leitura do áudio extraído';
       const audioContext = new AudioContext({ sampleRate: 16000 });
       const audioBuffer = await audioContext.decodeAudioData(audioBytes.buffer.slice(audioBytes.byteOffset, audioBytes.byteOffset + audioBytes.byteLength));
       const audio = audioBuffer.getChannelData(0);
       await audioContext.close();
       setProgress(28);
+      stage = 'carregamento do modelo de inteligência artificial';
       const asr = await loadModel();
       setMessage('A IA está reconhecendo a fala…');
+      stage = 'reconhecimento da fala';
       const result = await asr(audio, {
         ...(language !== 'auto' ? { language } : {}),
         task: 'transcribe',
@@ -133,7 +140,8 @@ export default function App() {
       await ffmpeg.deleteFile(outputName).catch(() => {});
     } catch (err) {
       console.error(err);
-      setError(err?.message?.includes('memory') ? 'Seu aparelho ficou sem memória. Tente um vídeo menor.' : `Não foi possível transcrever. ${err?.message || 'Verifique o formato do arquivo e tente novamente.'}`);
+      const detail = err instanceof Error ? err.message : String(err || 'erro desconhecido');
+      setError(detail.toLowerCase().includes('memory') || detail.toLowerCase().includes('out of memory') ? 'Seu aparelho ficou sem memória. Tente fechar outros aplicativos e usar um vídeo menor.' : `Falha na etapa: ${stage}. Detalhe: ${detail}.`);
       setStatus('error');
       setMessage('');
     }
