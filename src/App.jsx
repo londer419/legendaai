@@ -12,7 +12,6 @@ const formatTime = (seconds) => {
   const s = Math.max(0, Number(seconds) || 0);
   return `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')},${String(Math.floor((s % 1) * 1000)).padStart(3, '0')}`;
 };
-const makeSrt = (items) => items.map((item, i) => `${i + 1}\n${formatTime(item.start)} --> ${formatTime(item.end)}\n${item.text.trim()}\n`).join('\n');
 
 export default function App() {
   const [file, setFile] = useState(null);
@@ -149,18 +148,6 @@ export default function App() {
   };
 
   const updateSegment = (index, field, value) => setSegments((old) => old.map((item, i) => i === index ? { ...item, [field]: value } : item));
-  const download = (type) => {
-    const content = type === 'srt' ? makeSrt(segments) : 'WEBVTT\n\n' + segments.map((item) => `${formatTime(item.start).replace(',', '.')} --> ${formatTime(item.end).replace(',', '.')}\n${item.text.trim()}\n`).join('\n');
-    const blob = new Blob([content], { type: type === 'srt' ? 'text/plain;charset=utf-8' : 'text/vtt;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `legendas.${type}`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-
   const exportMp4 = async () => {
     if (!file || !segments.length || exporting) return;
     const sourceVideo = videoRef.current;
@@ -219,11 +206,14 @@ export default function App() {
         const caption = 'caption-' + i + '.png';
         await ffmpeg.writeFile(caption, new Uint8Array(await png.arrayBuffer()));
         createdFiles.push(caption);
-        inputArgs.push('-loop', '1', '-framerate', '30', '-i', caption);
-        const next = i === segments.length - 1 ? 'vout' : 'v' + i;
         const start = Math.max(0, Number(segment.start) || 0);
         const end = Math.min(duration, Math.max(start + 0.05, Number(segment.end) || start + 2));
-        filters.push('[' + previous + '][' + (i + 1) + ':v]overlay=(W-w)/2:H-h-150:enable=between(t\\,' + start + '\\,' + end + ')[' + next + ']');
+        const segmentDuration = Math.max(0.05, end - start);
+        inputArgs.push('-loop', '1', '-framerate', '30', '-t', String(segmentDuration), '-i', caption);
+        const captionLabel = 'caption' + i;
+        const next = i === segments.length - 1 ? 'vout' : 'v' + i;
+        filters.push('[' + (i + 1) + ':v]format=rgba,fade=t=in:st=0:d=0.18:alpha=1,fade=t=out:st=' + Math.max(0, segmentDuration - 0.18) + ':d=0.18:alpha=1,setpts=PTS-STARTPTS+' + start + '/TB[' + captionLabel + ']');
+        filters.push("[" + previous + "][" + captionLabel + "]overlay=x=(W-w)/2:y='H-h-150-18*(1-min(max((t-" + start + ")/0.18,0),1))':enable='between(t," + start + "," + end + ")'[" + next + "]");
         previous = next;
       }
       setMessage('Renderizando MP4 vertical com legendas embutidas…');
@@ -282,7 +272,7 @@ export default function App() {
             <input ref={fileRef} type="file" accept="video/*,audio/*" hidden onChange={(e) => chooseFile(e.target.files?.[0])} />
             <div className="settings-grid">
               <label><span><Languages size={15} /> Idioma falado</span><select value={language} onChange={(e) => setLanguage(e.target.value)}><option value="portuguese">Português</option><option value="english">Inglês</option><option value="spanish">Espanhol</option><option value="french">Francês</option><option value="german">Alemão</option><option value="italian">Italiano</option><option value="japanese">Japonês</option><option value="auto">Detectar automaticamente</option></select></label>
-              <label><span><Type size={15} /> Tamanho da legenda</span><select value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}><option value="18">Pequeno</option><option value="24">Médio</option><option value="30">Grande</option><option value="36">Extra grande</option></select></label>
+              <label className="font-size-control"><span><Type size={15} /> Tamanho da legenda <strong>{fontSize}px</strong></span><input type="range" min="12" max="30" step="1" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))} /></label>
             </div>
             <button className="primary-button" disabled={!file || status === 'working'} onClick={transcribe}>{status === 'working' ? <><LoaderCircle className="spin" size={18} /> Processando…</> : <><Sparkles size={18} /> Gerar legendas grátis</>}</button>
             {status === 'working' && <div className="progress-area"><div className="progress-copy"><span>{message}</span><b>{progress}%</b></div><div className="progress-track"><div style={{ width: `${progress}%` }} /></div><small>O processamento acontece no seu aparelho. Não feche esta página.</small></div>}
@@ -292,7 +282,7 @@ export default function App() {
 
           <div className="panel preview-panel">
             <div className="panel-heading"><div><span className="step">02</span><h2>Pré-visualização</h2></div>{file && <span className="subtle">PRÉVIA</span>}</div>
-            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} /><div className="video-caption" style={{ fontSize: `${fontSize}px`, color: subtitleColor }}>{segments.find((s) => currentTime >= s.start && currentTime <= s.end)?.text || ''}</div></div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
+            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />{segments.find((s) => currentTime >= s.start && currentTime <= s.end)?.text && <div key={segments.findIndex((s) => currentTime >= s.start && currentTime <= s.end)} className="video-caption animated-caption" style={{ fontSize: `${fontSize}px`, color: subtitleColor }}>{segments.find((s) => currentTime >= s.start && currentTime <= s.end)?.text}</div>}</div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
             <div className="preview-options"><label>Cor do texto <input type="color" value={subtitleColor} onChange={(e) => setSubtitleColor(e.target.value)} /></label><span className="preview-hint">A prévia mostra a legenda sincronizada.</span></div>
           </div>
         </section>
@@ -300,7 +290,7 @@ export default function App() {
         <section className="panel results-panel">
           <div className="panel-heading"><div><span className="step">03</span><h2>Editar e exportar</h2></div>{segments.length > 0 && <span className="count-pill">{segments.length} trechos</span>}</div>
           {segments.length ? <>
-            <div className="results-toolbar"><span>Toque em um trecho para ir até esse momento do vídeo. Você pode editar o texto.</span><div><button className="secondary-button mp4-button" disabled={exporting} onClick={exportMp4}><Download size={16} /> {exporting ? 'Gerando MP4…' : 'Exportar MP4 9:16'}</button><button className="secondary-button" onClick={() => download('srt')}><Download size={16} /> Baixar SRT</button><button className="secondary-button" onClick={() => download('vtt')}><Download size={16} /> Baixar VTT</button></div></div>
+            <div className="results-toolbar"><span>Toque em um trecho para ir até esse momento do vídeo. Você pode editar o texto.</span><div><button className="secondary-button mp4-button" disabled={exporting} onClick={exportMp4}><Download size={16} /> {exporting ? 'Gerando vídeo com legendas…' : 'Exportar vídeo com legenda'}</button></div></div>
             {exporting && <div className="progress-area export-progress"><div className="progress-copy"><span>{message}</span><b>Processando</b></div><div className="progress-track"><div style={{ width: '65%' }} /></div><small>A exportação é feita no seu aparelho. Mantenha esta página aberta.</small></div>}
             <div className="segments-list">{segments.map((item, i) => <div className={`segment-row ${activeSegment === i ? 'active' : ''}`} key={i}><button className="timestamp" onClick={() => jumpTo(item.start, i)}>{formatTime(item.start).slice(3, 8)} <Play size={12} /></button><textarea value={item.text} rows={Math.max(1, Math.ceil(item.text.length / 75))} onChange={(e) => updateSegment(i, 'text', e.target.value)} aria-label={`Legenda ${i + 1}`} /><button className="remove-segment" title="Excluir trecho" onClick={() => setSegments((old) => old.filter((_, j) => j !== i))}><X size={16} /></button></div>)}</div>
           </> : <div className="results-empty"><Captions size={25} /><span>Suas legendas aparecerão aqui depois da transcrição.</span></div>}
