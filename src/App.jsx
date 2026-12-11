@@ -58,7 +58,7 @@ export default function App() {
   const loadFFmpeg = async () => {
     if (ffmpegRef.current?.loaded) return ffmpegRef.current;
     const ffmpeg = new FFmpeg();
-    ffmpeg.on('progress', ({ progress: p }) => setProgress(Math.min(25, Math.round(p * 25))));
+    ffmpeg.on('progress', ({ progress: p }) => setProgress(Math.min(95, Math.round(p * 95))));
     const base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/esm';
     await ffmpeg.load({
       coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'),
@@ -155,7 +155,7 @@ export default function App() {
     setExporting(true);
     setError('');
     setProgress(0);
-    setMessage('Preparando o vídeo vertical e as legendas…');
+    setMessage('Preparando as legendas para exportação…');
     let ffmpeg;
     const createdFiles = [];
     try {
@@ -170,66 +170,88 @@ export default function App() {
       if (!Number.isFinite(duration) || duration <= 0) throw new Error('Duração do vídeo inválida.');
       ffmpeg = await loadFFmpeg();
       const inputName = 'export-source-video';
+      const subtitleName = 'captions.ass';
       const outputName = 'legendaai-vertical.mp4';
       await ffmpeg.writeFile(inputName, new Uint8Array(await file.arrayBuffer()));
       createdFiles.push(inputName);
-      const canvas = document.createElement('canvas');
-      canvas.width = 1080; canvas.height = 230;
-      const ctx = canvas.getContext('2d');
-      const inputArgs = ['-i', inputName];
-      const filters = ['[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1[base]'];
-      let previous = 'base';
-      for (let i = 0; i < segments.length; i++) {
-        const segment = segments[i];
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        const px = Math.max(36, Math.min(72, Number(fontSize) * 2));
-        ctx.font = '700 ' + px + 'px Arial, sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        const words = String(segment.text || '').trim().split(/\s+/).filter(Boolean);
-        const lines = []; let line = '';
+
+      const assTime = (seconds) => {
+        const total = Math.max(0, Number(seconds) || 0);
+        const hours = Math.floor(total / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        const secs = Math.floor(total % 60);
+        const centiseconds = Math.floor((total % 1) * 100);
+        return hours + ':' + String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0') + '.' + String(centiseconds).padStart(2, '0');
+      };
+      const assColor = (hex) => {
+        const match = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+        const value = match ? match[1] : 'ffffff';
+        return '&H00' + value.slice(4, 6) + value.slice(2, 4) + value.slice(0, 2).toUpperCase();
+      };
+      const escapeAss = (value) => String(value || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/\{/g, '\\{')
+        .replace(/\}/g, '\\}')
+        .replace(/\r?\n/g, '\\N');
+      const wrapText = (value, maxChars = 32) => {
+        const words = String(value || '').trim().split(/\s+/).filter(Boolean);
+        const lines = [];
+        let line = '';
         for (const word of words) {
           const candidate = line ? line + ' ' + word : word;
-          if (line && ctx.measureText(candidate).width > 960) { lines.push(line); line = word; }
-          else line = candidate;
+          if (line && candidate.length > maxChars) {
+            lines.push(line);
+            line = word;
+          } else line = candidate;
         }
         if (line) lines.push(line);
-        const visible = lines.slice(0, 2);
-        const lineHeight = px * 1.15;
-        const firstY = canvas.height / 2 - ((visible.length - 1) * lineHeight) / 2;
-        ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(6, px * 0.13);
-        ctx.strokeStyle = 'rgba(0,0,0,0.94)'; ctx.fillStyle = subtitleColor;
-        visible.forEach((txt, j) => {
-          const y = firstY + j * lineHeight;
-          ctx.strokeText(txt, 540, y, 960); ctx.fillText(txt, 540, y, 960);
-        });
-        const png = await new Promise((resolve, reject) => canvas.toBlob((b) => b ? resolve(b) : reject(new Error('Falha ao preparar legenda.')), 'image/png'));
-        const caption = 'caption-' + i + '.png';
-        await ffmpeg.writeFile(caption, new Uint8Array(await png.arrayBuffer()));
-        createdFiles.push(caption);
-        const start = Math.max(0, Number(segment.start) || 0);
-        const end = Math.min(duration, Math.max(start + 0.05, Number(segment.end) || start + 2));
-        const segmentDuration = Math.max(0.05, end - start);
-        inputArgs.push('-loop', '1', '-framerate', '30', '-t', String(segmentDuration), '-i', caption);
-        const captionLabel = 'caption' + i;
-        const next = i === segments.length - 1 ? 'vout' : 'v' + i;
-        filters.push('[' + (i + 1) + ':v]format=rgba,fade=t=in:st=0:d=0.18:alpha=1,fade=t=out:st=' + Math.max(0, segmentDuration - 0.18) + ':d=0.18:alpha=1,setpts=PTS-STARTPTS+' + start + '/TB[' + captionLabel + ']');
-        filters.push("[" + previous + "][" + captionLabel + "]overlay=x=(W-w)/2:y='H-h-150-18*(1-min(max((t-" + start + ")/0.18,0),1))':enable='between(t," + start + "," + end + ")'[" + next + "]");
-        previous = next;
-      }
-      setMessage('Renderizando MP4 vertical com legendas embutidas…');
-      const args = [...inputArgs, '-filter_complex', filters.join(';'), '-map', '[vout]', '-map', '0:a?',
+        return lines.join('\\N');
+      };
+      const px = Math.max(12, Math.min(30, Number(fontSize) || 24));
+      const assFontSize = Math.round(px * 2);
+      const dialogue = segments.map((segment) => {
+        const startTime = Math.max(0, Number(segment.start) || 0);
+        const endTime = Math.min(duration, Math.max(startTime + 0.05, Number(segment.end) || startTime + 2));
+        if (startTime >= duration || endTime <= startTime) return '';
+        const text = escapeAss(wrapText(segment.text));
+        if (!text) return '';
+        return 'Dialogue: 0,' + assTime(startTime) + ',' + assTime(endTime) + ',Default,,0,0,0,,{\\fad(180,180)\\move(540,1770,540,1740,0,180)}' + text;
+      }).filter(Boolean).join('\n');
+      const ass = '[Script Info]\n' +
+        'Title: LegendaAI\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\nPlayResX: 1080\nPlayResY: 1920\n\n' +
+        '[V4+ Styles]\n' +
+        'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n' +
+        'Style: Default,Arial,' + assFontSize + ',' + assColor(subtitleColor) + ',&H000000FF,&HCC000000,&H80000000,-1,0,0,0,100,100,0,0,1,3,1,2,60,60,150,1\n\n' +
+        '[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n' + dialogue + '\n';
+      await ffmpeg.writeFile(subtitleName, new TextEncoder().encode(ass));
+      createdFiles.push(subtitleName);
+
+      setProgress(5);
+      setMessage('Renderizando MP4 com legendas incorporadas…');
+      const videoFilter = 'scale=1080:1920:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=1080:1920,setsar=1,subtitles=captions.ass';
+      const args = [
+        '-i', inputName, '-vf', videoFilter, '-map', '0:v:0', '-map', '0:a?',
         '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '128k', '-t', String(duration), '-movflags', '+faststart', '-y', outputName];
+        '-c:a', 'aac', '-b:a', '128k', '-t', String(duration), '-movflags', '+faststart',
+        '-y', outputName
+      ];
       const exitCode = await ffmpeg.exec(args);
       if (exitCode !== 0) throw new Error('O FFmpeg não conseguiu gerar o MP4. Tente novamente com um vídeo menor.');
+      setProgress(98);
+      setMessage('Finalizando o arquivo MP4…');
       const output = await ffmpeg.readFile(outputName);
       const url = URL.createObjectURL(new Blob([output], { type: 'video/mp4' }));
-      const a = document.createElement('a'); a.href = url; a.download = 'legendaai-vertical.mp4'; a.click();
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'legendaai-vertical.mp4';
+      a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setProgress(100); setMessage('MP4 vertical exportado com as legendas gravadas no vídeo!');
+      setProgress(100);
+      setMessage('MP4 vertical exportado com as legendas gravadas no vídeo!');
     } catch (err) {
       console.error(err);
-      setError('Não foi possível exportar o MP4. ' + (err instanceof Error ? err.message : String(err)));
+      const detail = err instanceof Error ? err.message : String(err);
+      setError('Não foi possível exportar o MP4. ' + detail);
     } finally {
       if (ffmpeg) for (const name of [...createdFiles, 'legendaai-vertical.mp4']) await ffmpeg.deleteFile(name).catch(() => {});
       setExporting(false);
@@ -291,7 +313,7 @@ export default function App() {
           <div className="panel-heading"><div><span className="step">03</span><h2>Editar e exportar</h2></div>{segments.length > 0 && <span className="count-pill">{segments.length} trechos</span>}</div>
           {segments.length ? <>
             <div className="results-toolbar"><span>Toque em um trecho para ir até esse momento do vídeo. Você pode editar o texto.</span><div><button className="secondary-button mp4-button" disabled={exporting} onClick={exportMp4}><Download size={16} /> {exporting ? 'Gerando vídeo com legendas…' : 'Exportar vídeo com legenda'}</button></div></div>
-            {exporting && <div className="progress-area export-progress"><div className="progress-copy"><span>{message}</span><b>Processando</b></div><div className="progress-track"><div style={{ width: '65%' }} /></div><small>A exportação é feita no seu aparelho. Mantenha esta página aberta.</small></div>}
+            {exporting && <div className="progress-area export-progress"><div className="progress-copy"><span>{message}</span><b>Processando</b></div><div className="progress-track"><div style={{ width: `${progress}%` }} /></div><small>A exportação é feita no seu aparelho. Mantenha esta página aberta.</small></div>}
             <div className="segments-list">{segments.map((item, i) => <div className={`segment-row ${activeSegment === i ? 'active' : ''}`} key={i}><button className="timestamp" onClick={() => jumpTo(item.start, i)}>{formatTime(item.start).slice(3, 8)} <Play size={12} /></button><textarea value={item.text} rows={Math.max(1, Math.ceil(item.text.length / 75))} onChange={(e) => updateSegment(i, 'text', e.target.value)} aria-label={`Legenda ${i + 1}`} /><button className="remove-segment" title="Excluir trecho" onClick={() => setSegments((old) => old.filter((_, j) => j !== i))}><X size={16} /></button></div>)}</div>
           </> : <div className="results-empty"><Captions size={25} /><span>Suas legendas aparecerão aqui depois da transcrição.</span></div>}
         </section>
