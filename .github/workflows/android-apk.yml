@@ -29,7 +29,11 @@ jobs:
           java-version: "21"
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          yes | "${SDKMANAGER}" --licenses >/dev/null
+          "${SDKMANAGER}" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Instalar dependências
         run: npm install
