@@ -247,8 +247,8 @@ export default function App() {
       const videoFilter = 'scale=1080:1920:force_original_aspect_ratio=increase:flags=fast_bilinear,crop=1080:1920,setsar=1,subtitles=captions.ass';
       const args = [
         '-i', inputName, '-vf', videoFilter, '-map', '0:v:0', '-map', '0:a?',
-        '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '128k', '-t', String(duration), '-movflags', '+faststart',
+        '-c:v', 'libx264', '-preset', 'ultrafast', '-tune', 'fastdecode', '-crf', '23', '-pix_fmt', 'yuv420p',
+        '-fps_mode', 'cfr', '-c:a', 'aac', '-b:a', '128k', '-t', String(duration), '-movflags', '+faststart',
         '-y', outputName
       ];
       const exitCode = await ffmpeg.exec(args);
