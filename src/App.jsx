@@ -42,8 +42,8 @@ export default function App() {
       setError('Escolha um arquivo de vídeo ou áudio.');
       return;
     }
-    if (selected.size > 500 * 1024 * 1024) {
-      setError('O arquivo precisa ter até 500 MB.');
+    if (selected.size > 150 * 1024 * 1024) {
+      setError('O arquivo precisa ter até 150 MB para evitar falta de memória no navegador.');
       return;
     }
     if (videoUrl) URL.revokeObjectURL(videoUrl);
@@ -110,18 +110,18 @@ export default function App() {
       const asr = await loadModel();
       setMessage('A IA está reconhecendo a fala…');
       const result = await asr(audio, {
-        language,
+        ...(language !== 'auto' ? { language } : {}),
         task: 'transcribe',
         chunk_length_s: 30,
         stride_length_s: 5,
         return_timestamps: true
       });
       const chunks = result.chunks || [];
-      const parsed = chunks.map((chunk) => ({
-        start: Number(chunk.timestamp?.[0] ?? 0),
-        end: Number(chunk.timestamp?.[1] ?? chunk.timestamp?.[0] + 2 ?? 2),
-        text: chunk.text || ''
-      })).filter((item) => item.text.trim());
+      const parsed = chunks.map((chunk) => {
+        const start = Number(chunk.timestamp?.[0] ?? 0);
+        const end = Number.isFinite(Number(chunk.timestamp?.[1])) ? Number(chunk.timestamp[1]) : start + 2;
+        return { start, end, text: chunk.text || '' };
+      }).filter((item) => item.text.trim());
       if (!parsed.length && result.text) {
         parsed.push({ start: 0, end: audioBuffer.duration || 3, text: result.text });
       }
@@ -179,7 +179,7 @@ export default function App() {
             <div className="panel-heading"><div><span className="step">01</span><h2>Enviar arquivo</h2></div><span className="subtle">MP4, MOV, WEBM, MP3</span></div>
             {!file ? (
               <button className="dropzone" onClick={() => fileRef.current?.click()} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); chooseFile(e.dataTransfer.files?.[0]); }}>
-                <span className="upload-icon"><Upload size={26} /></span><strong>Arraste seu vídeo até aqui</strong><span>ou clique para escolher um arquivo</span><small>Tamanho máximo: 500 MB</small>
+                <span className="upload-icon"><Upload size={26} /></span><strong>Arraste seu vídeo até aqui</strong><span>ou clique para escolher um arquivo</span><small>Tamanho máximo: 150 MB</small>
               </button>
             ) : (
               <div className="file-card"><span className="file-icon"><FileVideo size={24} /></span><div className="file-info"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(1)} MB</span></div><button className="icon-button" aria-label="Remover arquivo" onClick={() => { setFile(null); setVideoUrl(''); setSegments([]); setStatus('idle'); }}><X size={18} /></button></div>
