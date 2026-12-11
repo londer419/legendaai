@@ -204,15 +204,11 @@ export default function App() {
         .replace(/\}/g, '\\}')
         .replace(/\r?\n/g, '\\N');
       const assFontSize = Math.max(36, Math.min(72, (Number(fontSize) || 24) * 2));
-      const measureCanvas = document.createElement('canvas');
-      const measureCtx = measureCanvas.getContext('2d');
-      if (!measureCtx) throw new Error('Não foi possível preparar as legendas.');
-      measureCtx.font = '700 ' + assFontSize + 'px Arial, sans-serif';
       const dialogue = segments.flatMap((segment) => {
         const startTime = Math.max(0, Number(segment.start) || 0);
         const endTime = Math.min(duration, Math.max(startTime + 0.05, Number(segment.end) || startTime + 2));
         if (startTime >= duration || endTime <= startTime) return [];
-        const words = String(segment.text || '').trim().split(/\\s+/).filter(Boolean);
+        const words = String(segment.text || '').trim().split(/\s+/).filter(Boolean);
         if (!words.length) return [];
         const segmentDuration = endTime - startTime;
         return words.map((word, index) => {
@@ -280,7 +276,7 @@ export default function App() {
 
   const activeCaptionIndex = segments.findIndex((segment) => currentTime >= segment.start && currentTime <= segment.end);
   const activeCaptionSegment = activeCaptionIndex >= 0 ? segments[activeCaptionIndex] : null;
-  const activeCaptionWords = activeCaptionSegment?.text?.trim().split(/\\s+/).filter(Boolean) || [];
+  const activeCaptionWords = activeCaptionSegment?.text?.trim().split(/\s+/).filter(Boolean) || [];
   const activeCaptionDuration = activeCaptionSegment
     ? Math.max(0.05, activeCaptionSegment.end - activeCaptionSegment.start)
     : 0;
