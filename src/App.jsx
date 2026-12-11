@@ -208,31 +208,25 @@ export default function App() {
       const measureCtx = measureCanvas.getContext('2d');
       if (!measureCtx) throw new Error('Não foi possível preparar as legendas.');
       measureCtx.font = '700 ' + assFontSize + 'px Arial, sans-serif';
-      const wrapText = (value, maxWidth = 960) => {
-        const words = String(value || '').trim().split(/\s+/).filter(Boolean);
-        const lines = [];
-        let line = '';
-        for (const word of words) {
-          const candidate = line ? line + ' ' + word : word;
-          if (line && measureCtx.measureText(candidate).width > maxWidth) {
-            lines.push(line);
-            line = word;
-          } else line = candidate;
-        }
-        if (line) lines.push(line);
-        return lines.slice(0, 2).join('\\N');
-      };
-      const dialogue = segments.map((segment) => {
+      const dialogue = segments.flatMap((segment) => {
         const startTime = Math.max(0, Number(segment.start) || 0);
         const endTime = Math.min(duration, Math.max(startTime + 0.05, Number(segment.end) || startTime + 2));
-        if (startTime >= duration || endTime <= startTime) return '';
-        const text = wrapText(segment.text).split('\\N').map(escapeAss).join('\\N');
-        if (!text) return '';
-        const segmentDuration = Math.max(0.05, endTime - startTime);
-        const fadeMs = Math.min(180, Math.floor(segmentDuration * 500));
-        const animation = '{\\fad(' + fadeMs + ',' + fadeMs + ')\\move(540,1752,540,1770,0,' + fadeMs + ')}';
-        return 'Dialogue: 0,' + assTime(startTime) + ',' + assTime(endTime) + ',Default,,0,0,0,,' + animation + text;
-      }).filter(Boolean).join('\n');
+        if (startTime >= duration || endTime <= startTime) return [];
+        const words = String(segment.text || '').trim().split(/\\s+/).filter(Boolean);
+        if (!words.length) return [];
+        const segmentDuration = endTime - startTime;
+        return words.map((word, index) => {
+          const wordStart = startTime + (segmentDuration * index / words.length);
+          const wordEnd = index === words.length - 1
+            ? endTime
+            : startTime + (segmentDuration * (index + 1) / words.length);
+          if (wordEnd <= wordStart) return '';
+          const wordDuration = wordEnd - wordStart;
+          const fadeMs = Math.min(140, Math.max(40, Math.floor(wordDuration * 350)));
+          const animation = '{\\fad(' + fadeMs + ',' + Math.min(80, fadeMs) + ')\\fscx85\\fscy85\\t(0,110,\\fscx100\\fscy100)\\move(540,1752,540,1770,0,' + fadeMs + ')}';
+          return 'Dialogue: 0,' + assTime(wordStart) + ',' + assTime(wordEnd) + ',Default,,0,0,0,,' + animation + escapeAss(word);
+        }).filter(Boolean);
+      }).flat().join('\n');
       const ass = '[Script Info]\n' +
         'Title: LegendaAI\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\nPlayResX: 1080\nPlayResY: 1920\n\n' +
         '[V4+ Styles]\n' +
@@ -284,6 +278,18 @@ export default function App() {
     }
   };
 
+  const activeCaptionIndex = segments.findIndex((segment) => currentTime >= segment.start && currentTime <= segment.end);
+  const activeCaptionSegment = activeCaptionIndex >= 0 ? segments[activeCaptionIndex] : null;
+  const activeCaptionWords = activeCaptionSegment?.text?.trim().split(/\\s+/).filter(Boolean) || [];
+  const activeCaptionDuration = activeCaptionSegment
+    ? Math.max(0.05, activeCaptionSegment.end - activeCaptionSegment.start)
+    : 0;
+  const activeWordIndex = activeCaptionWords.length
+    ? Math.min(activeCaptionWords.length - 1, Math.floor(((currentTime - activeCaptionSegment.start) / activeCaptionDuration) * activeCaptionWords.length))
+    : -1;
+  const activeCaptionWord = activeWordIndex >= 0 ? activeCaptionWords[activeWordIndex] : '';
+  const activeCaptionKey = activeCaptionIndex + '-' + activeWordIndex;
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -321,7 +327,7 @@ export default function App() {
 
           <div className="panel preview-panel">
             <div className="panel-heading"><div><span className="step">02</span><h2>Pré-visualização</h2></div>{file && <span className="subtle">PRÉVIA</span>}</div>
-            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />{segments.find((s) => currentTime >= s.start && currentTime <= s.end)?.text && <div key={segments.findIndex((s) => currentTime >= s.start && currentTime <= s.end)} className="video-caption animated-caption" style={{ fontSize: `${fontSize}px`, color: subtitleColor }}>{segments.find((s) => currentTime >= s.start && currentTime <= s.end)?.text}</div>}</div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
+            {videoUrl ? <div className="video-wrap vertical-preview"><video ref={videoRef} src={videoUrl} controls onTimeUpdate={(e) => { setCurrentTime(e.target.currentTime); const idx = segments.findIndex((s) => e.target.currentTime >= s.start && e.target.currentTime <= s.end); if (idx >= 0) setActiveSegment(idx); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />{activeCaptionWord && <div key={activeCaptionKey} className="video-caption animated-caption" style={{ fontSize: `${fontSize}px`, color: subtitleColor }}>{activeCaptionWord}</div>}</div> : <div className="preview-empty"><span><Play size={28} /></span><strong>Seu vídeo aparecerá aqui</strong><small>Envie um arquivo para começar</small></div>}
             <div className="preview-options"><label>Cor do texto <input type="color" value={subtitleColor} onChange={(e) => setSubtitleColor(e.target.value)} /></label><span className="preview-hint">A prévia mostra a legenda sincronizada.</span></div>
           </div>
         </section>
